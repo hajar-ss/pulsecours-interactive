@@ -1,7 +1,37 @@
+import { useState } from "react";
 import { useCourse } from "../context/CourseContext";
+
+const VALID_KEYWORDS = [
+  "<=",
+  "length",
+  "depassement",
+  "dépassement",
+  "indice",
+  "index",
+  "hors limite",
+  "limite",
+  "undefined",
+];
 
 export default function BugHuntPage() {
   const { errorGuess, setErrorGuess, errorSolved, setErrorSolved } = useCourse();
+  const [feedback, setFeedback] = useState("");
+
+  function handleCheck() {
+    const normalized = errorGuess.trim().toLowerCase();
+    if (!normalized) {
+      setFeedback("Merci d'écrire ta réponse avant de valider.");
+      return;
+    }
+
+    const isValid = VALID_KEYWORDS.some((kw) => normalized.includes(kw));
+    if (isValid) {
+      setErrorSolved(true);
+      setFeedback("Bien vu ! <= provoque un dépassement d'indice.");
+    } else {
+      setFeedback("Pas tout à fait, cherche la condition de la boucle.");
+    }
+  }
 
   return (
     <section className="card">
@@ -18,17 +48,15 @@ export default function BugHuntPage() {
           onChange={(e) => setErrorGuess(e.target.value)}
           placeholder="Ex: <= au lieu de <"
         />
-        <button
-          onClick={() => {
-            if (errorGuess.trim()) setErrorSolved(true);
-          }}
-        >
+        <button type="button" onClick={handleCheck}>
           Valider
         </button>
       </div>
-      {errorSolved && (
+      {(errorSolved || feedback) && (
         <p className="feedback">
-          Bien vu ! <code>&lt;=</code> provoque un dépassement d&apos;indice.
+          {errorSolved
+            ? "Bien vu ! <= provoque un dépassement d'indice."
+            : feedback}
         </p>
       )}
     </section>

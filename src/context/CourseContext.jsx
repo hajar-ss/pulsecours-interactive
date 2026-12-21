@@ -43,7 +43,7 @@ export function CourseProvider({ children }) {
   const [parts, setParts] = useState(saved?.parts || COURSE_PARTS);
   const [activePartId, setActivePartId] = useState(saved?.activePartId || 3);
   const [votedPartIds, setVotedPartIds] = useState(saved?.votedPartIds || []);
-  const [quizIndex, setQuizIndex] = useState(0);
+  const [quizIndex, setQuizIndex] = useState(saved?.quizIndex || 0);
   const [selectedOption, setSelectedOption] = useState(null);
   const [score, setScore] = useState(saved?.score || 0);
   const [answeredCount, setAnsweredCount] = useState(saved?.answeredCount || 0);
@@ -60,6 +60,7 @@ export function CourseProvider({ children }) {
         parts,
         activePartId,
         votedPartIds,
+        quizIndex,
         score,
         answeredCount,
         quizLive,
@@ -73,6 +74,7 @@ export function CourseProvider({ children }) {
     parts,
     activePartId,
     votedPartIds,
+    quizIndex,
     score,
     answeredCount,
     quizLive,
@@ -102,15 +104,29 @@ export function CourseProvider({ children }) {
   function handleAnswer(optionIdx) {
     if (selectedOption !== null || !quizLive) return;
     setSelectedOption(optionIdx);
-    setAnsweredCount((c) => c + 1);
+    setAnsweredCount((c) => Math.min(QUIZ_QUESTIONS.length, c + 1));
     if (optionIdx === QUIZ_QUESTIONS[quizIndex].answer) {
       setScore((s) => s + 1);
     }
   }
 
+  function handlePrevQuestion() {
+    setSelectedOption(null);
+    setQuizIndex((prev) =>
+      prev === 0 ? QUIZ_QUESTIONS.length - 1 : prev - 1
+    );
+  }
+
   function handleNextQuestion() {
     setSelectedOption(null);
     setQuizIndex((prev) => (prev + 1) % QUIZ_QUESTIONS.length);
+  }
+
+  function handleResetQuiz() {
+    setQuizIndex(0);
+    setSelectedOption(null);
+    setScore(0);
+    setAnsweredCount(0);
   }
 
   function handleExportSummary() {
@@ -159,7 +175,9 @@ export function CourseProvider({ children }) {
         setErrorSolved,
         handleVoteReview,
         handleAnswer,
+        handlePrevQuestion,
         handleNextQuestion,
+        handleResetQuiz,
         handleExportSummary,
       }}
     >
