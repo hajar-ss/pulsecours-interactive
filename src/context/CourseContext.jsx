@@ -25,6 +25,40 @@ export const QUIZ_QUESTIONS = [
     ],
     answer: 0,
   },
+  {
+    id: 3,
+    question: "Quelle structure de données suit le principe LIFO ?",
+    options: ["Une file (Queue)", "Une pile (Stack)", "Un graphe orienté"],
+    answer: 1,
+  },
+  {
+    id: 4,
+    question: "Dans un arbre binaire de recherche équilibré, quelle est la hauteur moyenne ?",
+    options: ["O(log n)", "O(n)", "O(1)"],
+    answer: 0,
+  },
+  {
+    id: 5,
+    question: "Quel algorithme est le plus adapté pour trouver le plus court chemin sans poids négatifs ?",
+    options: ["DFS", "Dijkstra", "Tri fusion"],
+    answer: 1,
+  },
+  {
+    id: 6,
+    question: "Quel est l'avantage principal d'une table de hachage en moyenne ?",
+    options: [
+      "Accès en O(1)",
+      "Éléments toujours triés",
+      "Aucune collision possible",
+    ],
+    answer: 0,
+  },
+  {
+    id: 7,
+    question: "En SQL, quelle clause filtre les groupes après un GROUP BY ?",
+    options: ["WHERE", "HAVING", "ORDER BY"],
+    answer: 1,
+  },
 ];
 
 const STORAGE_KEY = "pulsecours_state_v1";

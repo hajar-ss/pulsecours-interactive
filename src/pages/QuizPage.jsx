@@ -1,9 +1,13 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
 import { QUIZ_QUESTIONS, useCourse } from "../context/CourseContext";
 
 export default function QuizPage() {
   const {
     quizIndex,
     selectedOption,
+    score,
+    answeredCount,
     quizLive,
     handleAnswer,
     handlePrevQuestion,
@@ -11,7 +15,24 @@ export default function QuizPage() {
     handleResetQuiz,
   } = useCourse();
 
+  const [quizFinished, setQuizFinished] = useState(false);
   const question = QUIZ_QUESTIONS[quizIndex];
+  const isLastQuestion = quizIndex === QUIZ_QUESTIONS.length - 1;
+
+  function onReset() {
+    setQuizFinished(false);
+    handleResetQuiz();
+  }
+
+  function onNext() {
+    setQuizFinished(false);
+    handleNextQuestion();
+  }
+
+  function onPrev() {
+    setQuizFinished(false);
+    handlePrevQuestion();
+  }
 
   return (
     <section className="card">
@@ -48,16 +69,35 @@ export default function QuizPage() {
       </div>
 
       <div className="card-footer">
-        <button type="button" onClick={handlePrevQuestion}>
+        <button type="button" onClick={onPrev}>
           Question précédente
         </button>
-        <button type="button" onClick={handleNextQuestion}>
+        <button type="button" onClick={onNext}>
           Question suivante
         </button>
-        <button type="button" onClick={handleResetQuiz}>
+        {isLastQuestion && (
+          <button type="button" onClick={() => setQuizFinished(true)}>
+            Terminer
+          </button>
+        )}
+        <button type="button" onClick={onReset}>
           Réinitialiser
         </button>
       </div>
+
+      {quizFinished && (
+        <div className="quiz-summary">
+          <p className="feedback">
+            Quiz terminé — Score : {score} / {QUIZ_QUESTIONS.length} (
+            {answeredCount} réponses enregistrées).
+          </p>
+          <div className="quick-links">
+            <Link className="cta-link" to="/votes">
+              Passer aux Votes →
+            </Link>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
