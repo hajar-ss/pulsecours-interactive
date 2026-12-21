@@ -79,6 +79,9 @@ export function CourseProvider({ children }) {
   const [votedPartIds, setVotedPartIds] = useState(saved?.votedPartIds || []);
   const [quizIndex, setQuizIndex] = useState(saved?.quizIndex || 0);
   const [selectedOption, setSelectedOption] = useState(null);
+  const [answeredQuestionIds, setAnsweredQuestionIds] = useState(
+    saved?.answeredQuestionIds || []
+  );
   const [score, setScore] = useState(saved?.score || 0);
   const [answeredCount, setAnsweredCount] = useState(saved?.answeredCount || 0);
   const [quizLive, setQuizLive] = useState(saved?.quizLive ?? true);
@@ -95,6 +98,7 @@ export function CourseProvider({ children }) {
         activePartId,
         votedPartIds,
         quizIndex,
+        answeredQuestionIds,
         score,
         answeredCount,
         quizLive,
@@ -109,6 +113,7 @@ export function CourseProvider({ children }) {
     activePartId,
     votedPartIds,
     quizIndex,
+    answeredQuestionIds,
     score,
     answeredCount,
     quizLive,
@@ -136,11 +141,18 @@ export function CourseProvider({ children }) {
   }
 
   function handleAnswer(optionIdx) {
-    if (selectedOption !== null || !quizLive) return;
+    if (!quizLive) return;
+    const currentQuestion = QUIZ_QUESTIONS[quizIndex];
+    if (!currentQuestion || answeredQuestionIds.includes(currentQuestion.id)) {
+      return;
+    }
+
     setSelectedOption(optionIdx);
+    setAnsweredQuestionIds((prev) => [...prev, currentQuestion.id]);
     setAnsweredCount((c) => Math.min(QUIZ_QUESTIONS.length, c + 1));
-    if (optionIdx === QUIZ_QUESTIONS[quizIndex].answer) {
-      setScore((s) => s + 1);
+
+    if (Number(optionIdx) === Number(currentQuestion.answer)) {
+      setScore((s) => Math.min(QUIZ_QUESTIONS.length, s + 1));
     }
   }
 
@@ -159,6 +171,7 @@ export function CourseProvider({ children }) {
   function handleResetQuiz() {
     setQuizIndex(0);
     setSelectedOption(null);
+    setAnsweredQuestionIds([]);
     setScore(0);
     setAnsweredCount(0);
   }
@@ -197,6 +210,7 @@ export function CourseProvider({ children }) {
         votedPartIds,
         quizIndex,
         selectedOption,
+        answeredQuestionIds,
         score,
         answeredCount,
         progress,

@@ -6,6 +6,7 @@ export default function QuizPage() {
   const {
     quizIndex,
     selectedOption,
+    answeredQuestionIds,
     score,
     answeredCount,
     quizLive,
@@ -17,7 +18,11 @@ export default function QuizPage() {
 
   const [quizFinished, setQuizFinished] = useState(false);
   const question = QUIZ_QUESTIONS[quizIndex];
+  const isAlreadyAnswered = answeredQuestionIds.includes(question.id);
   const isLastQuestion = quizIndex === QUIZ_QUESTIONS.length - 1;
+  const percentage = Math.round((score / QUIZ_QUESTIONS.length) * 100);
+  const verdict =
+    score === QUIZ_QUESTIONS.length ? "Score parfait !" : "Bon travail !";
 
   function onReset() {
     setQuizFinished(false);
@@ -59,7 +64,7 @@ export default function QuizPage() {
             <button
               key={opt}
               className={cls}
-              disabled={selectedOption !== null || !quizLive}
+              disabled={selectedOption !== null || isAlreadyAnswered || !quizLive}
               onClick={() => handleAnswer(idx)}
             >
               {opt}
@@ -72,14 +77,17 @@ export default function QuizPage() {
         <button type="button" onClick={onPrev}>
           Question précédente
         </button>
-        <button type="button" onClick={onNext}>
-          Question suivante
-        </button>
-        {isLastQuestion && (
+
+        {!isLastQuestion ? (
+          <button type="button" onClick={onNext}>
+            Question suivante
+          </button>
+        ) : (
           <button type="button" onClick={() => setQuizFinished(true)}>
             Terminer
           </button>
         )}
+
         <button type="button" onClick={onReset}>
           Réinitialiser
         </button>
@@ -89,7 +97,7 @@ export default function QuizPage() {
         <div className="quiz-summary">
           <p className="feedback">
             Quiz terminé — Score : {score} / {QUIZ_QUESTIONS.length} (
-            {answeredCount} réponses enregistrées).
+            {percentage}%) · {answeredCount} réponses enregistrées · {verdict}
           </p>
           <div className="quick-links">
             <Link className="cta-link" to="/votes">

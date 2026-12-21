@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { useCourse } from "../context/CourseContext";
+import { QUIZ_QUESTIONS, useCourse } from "../context/CourseContext";
 
 const NAV_ITEMS = [
   { to: "/", label: "Séance", end: true },
@@ -18,14 +18,14 @@ export default function CourseLayout() {
       <header className="pc-header">
         <div className="pc-header-inner">
           <div className="pc-brand">
-            <span className="pc-mark">PC</span>
+            <div className="pc-mark">PC</div>
             <div>
               <strong>PulseCours</strong>
               <p>Cours interactif en direct</p>
             </div>
           </div>
 
-          <nav className="pc-tabs" aria-label="Navigation du cours">
+          <nav className="pc-tabs" aria-label="Navigation principale">
             {NAV_ITEMS.map((item) => (
               <NavLink
                 key={item.to}
@@ -42,12 +42,14 @@ export default function CourseLayout() {
 
           <div className="pc-controls">
             <button
+              type="button"
               className="ghost-btn"
               onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
             >
               {theme === "light" ? "Sombre" : "Clair"}
             </button>
             <button
+              type="button"
               className="role-pill"
               onClick={() => setRole((r) => (r === "student" ? "prof" : "student"))}
             >
@@ -57,18 +59,18 @@ export default function CourseLayout() {
         </div>
 
         <div className="pc-progress-strip">
-          <div
-            className="pc-progress-bar"
-            style={{ width: `${progress}%` }}
-          />
+          <div className="pc-progress-bar" style={{ width: `${progress}%` }} />
         </div>
       </header>
 
       <main className="pc-main">
         <div className="pc-meta-bar">
           <span>Progression : {progress}%</span>
-          <span>Score : {score}/2</span>
+          <span>
+            Score : {score} / {QUIZ_QUESTIONS.length}
+          </span>
         </div>
+
         <Outlet />
       </main>
     </div>
