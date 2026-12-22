@@ -1,5 +1,8 @@
+import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { useCourse } from "../context/CourseContext";
+import ProfPinModal from "../components/ProfPinModal";
+import { isProfUnlocked, setProfUnlocked } from "../utils/profPin";
 
 const TABS = [
   { to: "/", label: "Séance", end: true },
@@ -21,7 +24,38 @@ export default function CourseLayout() {
     progress,
   } = useCourse();
 
+  const [profUnlocked, setProfUnlockedState] = useState(() => isProfUnlocked());
+  const [pinModalOpen, setPinModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (role === "professor" && !profUnlocked) {
+      setRole("student");
+    }
+  }, [role, profUnlocked, setRole]);
+
   const totalPartQuestions = partStats?.total ?? 7;
+
+  const handleRoleToggle = () => {
+    if (role === "student") {
+      if (profUnlocked) {
+        setRole("professor");
+      } else {
+        setPinModalOpen(true);
+      }
+      return;
+    }
+
+    setProfUnlocked(false);
+    setProfUnlockedState(false);
+    setRole("student");
+  };
+
+  const handlePinSuccess = () => {
+    setProfUnlocked(true);
+    setProfUnlockedState(true);
+    setPinModalOpen(false);
+    setRole("professor");
+  };
 
   return (
     <div className="pc-shell" data-theme={theme}>
@@ -61,9 +95,7 @@ export default function CourseLayout() {
             <button
               type="button"
               className="role-pill"
-              onClick={() =>
-                setRole((r) => (r === "student" ? "professor" : "student"))
-              }
+              onClick={handleRoleToggle}
             >
               {role === "student" ? "Étudiant" : "Prof"}
             </button>
@@ -84,6 +116,12 @@ export default function CourseLayout() {
         </div>
         <Outlet />
       </main>
+
+      <ProfPinModal
+        open={pinModalOpen}
+        onClose={() => setPinModalOpen(false)}
+        onSuccess={handlePinSuccess}
+      />
     </div>
   );
 }
