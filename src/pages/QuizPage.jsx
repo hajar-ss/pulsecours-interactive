@@ -1,3 +1,4 @@
+import RobotMascot from "../components/RobotMascot";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useCourse } from "../context/CourseContext";
@@ -32,6 +33,10 @@ export default function QuizPage() {
   const verdict =
     partStats.score === partStats.total ? "Score parfait !" : "Bon travail !";
 
+  const hasAnswered = effectiveOption !== null && question;
+  const isCorrect = hasAnswered && effectiveOption === question.answer;
+  const mascotMood = isCorrect ? "happy" : quizLive ? "wink" : "idle";
+
   function onReset() {
     setQuizFinished(false);
     handleResetQuiz();
@@ -49,7 +54,14 @@ export default function QuizPage() {
             {partStats.score} / {partStats.total}
           </p>
         </div>
-        <span className="pill">{quizLive ? "En direct" : "En pause"}</span>
+
+        <div className="quiz-head-right">
+          <RobotMascot
+            mood={mascotMood}
+            label="Coach Quiz CoursFlow"
+          />
+          <span className="pill">{quizLive ? "En direct" : "En pause"}</span>
+        </div>
       </div>
 
       <div className="part-switcher">
@@ -105,6 +117,14 @@ export default function QuizPage() {
           );
         })}
       </div>
+
+      {hasAnswered && (
+        <p className={isCorrect ? "feedback ok" : "feedback warn"}>
+          {isCorrect
+            ? "Réponse correcte — bien joué !"
+            : `Pas tout à fait. La bonne réponse est : ${question.options[question.answer]}.`}
+        </p>
+      )}
 
       <div className="card-footer">
         <button

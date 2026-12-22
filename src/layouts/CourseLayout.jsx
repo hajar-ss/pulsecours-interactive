@@ -5,12 +5,12 @@ import ProfPinModal from "../components/ProfPinModal";
 import { isProfUnlocked, setProfUnlocked } from "../utils/profPin";
 
 const TABS = [
-  { to: "/", label: "Séance", end: true },
-  { to: "/quiz", label: "Quiz" },
-  { to: "/votes", label: "Votes" },
-  { to: "/bug-hunt", label: "Bug Hunt" },
-  { to: "/badges", label: "Badges" },
-  { to: "/prof", label: "Prof" },
+  { to: "/", label: "Séance", icon: "⌂", end: true },
+  { to: "/quiz", label: "Quiz", icon: "✓" },
+  { to: "/votes", label: "Votes", icon: "↗" },
+  { to: "/bug-hunt", label: "Bug Hunt", icon: "⌁" },
+  { to: "/badges", label: "Badges", icon: "◆" },
+  { to: "/prof", label: "Prof", icon: "◎" },
 ];
 
 export default function CourseLayout() {
@@ -62,7 +62,9 @@ export default function CourseLayout() {
       <header className="pc-header">
         <div className="pc-header-inner">
           <div className="pc-brand">
-            <span className="pc-mark">PC</span>
+            <span className="pc-mark cf-logo-3d">
+  <span className="cf-glyph">CF</span>
+</span>
             <div>
               <strong>CoursFlow</strong>
               <p>Cours interactif en direct</p>
@@ -79,6 +81,7 @@ export default function CourseLayout() {
                   isActive ? "pc-tab active" : "pc-tab"
                 }
               >
+                <span className="pc-tab-icon" aria-hidden="true">{t.icon}</span>
                 {t.label}
               </NavLink>
             ))}

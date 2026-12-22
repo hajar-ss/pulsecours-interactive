@@ -30,6 +30,7 @@ export function CourseProvider({ children }) {
   const [selectedOption, setSelectedOption] = useState(null);
   const [answeredMap, setAnsweredMap] = useState(saved?.answeredMap || {});
   const [quizLive, setQuizLive] = useState(saved?.quizLive ?? true);
+  const [quizPaused, setQuizPaused] = useState(saved?.quizPaused ?? false);
   const [errorGuess, setErrorGuess] = useState(saved?.errorGuess || "");
   const [errorSolved, setErrorSolved] = useState(saved?.errorSolved || false);
 
@@ -101,6 +102,7 @@ export function CourseProvider({ children }) {
         extraVotes,
         answeredMap,
         quizLive,
+        quizPaused,
         errorGuess,
         errorSolved,
       })
@@ -114,6 +116,7 @@ export function CourseProvider({ children }) {
     extraVotes,
     answeredMap,
     quizLive,
+    quizPaused,
     errorGuess,
     errorSolved,
   ]);
@@ -138,8 +141,28 @@ export function CourseProvider({ children }) {
     setExtraVotes((prev) => ({ ...prev, [partId]: (prev[partId] || 0) + 1 }));
   }
 
+  function toggleReviewVote(partId) {
+    if (votedPartIds.includes(partId)) {
+      setVotedPartIds((prev) => prev.filter((id) => id !== partId));
+      setExtraVotes((prev) => ({
+        ...prev,
+        [partId]: Math.max(0, (prev[partId] || 0) - 1),
+      }));
+      return;
+    }
+    handleVoteReview(partId);
+  }
+
+  function toggleQuizPause() {
+    setQuizPaused((prev) => {
+      const next = !prev;
+      setQuizLive(!next);
+      return next;
+    });
+  }
+
   function handleAnswer(optionIdx) {
-    if (!quizLive) return;
+    if (!quizLive || quizPaused) return;
     const q = partQuestions[safeQuizIndex];
     if (!q || answeredMap[q.id]) return;
 
@@ -235,6 +258,17 @@ export function CourseProvider({ children }) {
         badges,
         quizLive,
         setQuizLive,
+        quizPaused,
+        setQuizPaused,
+        toggleQuizPause,
+        toggleReviewVote,
+        reviewVotes: Object.fromEntries(
+          COURSE_MODULES.flatMap((m) =>
+            m.parts.map((p) => [p.id, p.votes + (extraVotes[p.id] || 0)])
+          )
+        ),
+        userVotes: Object.fromEntries(votedPartIds.map((id) => [id, true])),
+        myVotes: Object.fromEntries(votedPartIds.map((id) => [id, true])),
         errorGuess,
         setErrorGuess,
         errorSolved,

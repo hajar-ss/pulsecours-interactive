@@ -112,6 +112,9 @@ export default function BugHuntPage() {
     const matched = challenge.patterns.some((rx) => rx.test(trimmed));
     if (matched) {
       setSolvedMap((prev) => ({ ...prev, [challenge.id]: true }));
+      if (typeof course?.setErrorSolved === "function") {
+        course.setErrorSolved(true);
+      }
       if (typeof course?.unlockBadge === "function") {
         course.unlockBadge("bug-hunter");
       }
