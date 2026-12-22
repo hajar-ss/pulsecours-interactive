@@ -1,29 +1,36 @@
 import { Link } from "react-router-dom";
-import { COURSE_PARTS, QUIZ_QUESTIONS, useCourse } from "../context/CourseContext";
+import { useCourse } from "../context/CourseContext";
 
 export default function SessionPage() {
   const {
-    activePartId,
-    setActivePartId,
+    modules,
+    activeModule,
+    activePart,
+    parts,
+    partStats,
+    totalQuestionsCount,
+    totalScore,
+    totalAnsweredCount,
     quizLive,
-    score,
-    answeredCount,
     badges,
+    selectModule,
+    selectPart,
     handleExportSummary,
   } = useCourse();
 
-  const activePart =
-    COURSE_PARTS.find((p) => p.id === activePartId) || COURSE_PARTS[0];
   const unlockedBadgesCount = badges.filter((b) => b.unlocked).length;
 
   return (
     <section className="card session-hero">
       <div className="session-top">
         <div>
-          <span className="pill">{quizLive ? "Séance en direct" : "En pause"}</span>
+          <span className="pill">
+            {quizLive ? "Séance en direct" : "En pause"}
+          </span>
           <h2>Un cours qui participe, pas un PDF qui défile</h2>
           <p className="muted">
-            Partie active : <strong>{activePart.title}</strong> · Quiz :{" "}
+            Module actif : <strong>{activeModule.title}</strong> · Partie active :{" "}
+            <strong>{activePart.title}</strong> · Quiz :{" "}
             <strong>{quizLive ? "En direct" : "En pause"}</strong>
           </p>
         </div>
@@ -33,22 +40,35 @@ export default function SessionPage() {
         </button>
       </div>
 
+      <div className="part-switcher" role="group" aria-label="Choisir le module">
+        {modules.map((mod) => (
+          <button
+            key={mod.id}
+            type="button"
+            className={mod.id === activeModule.id ? "part-chip active" : "part-chip"}
+            onClick={() => selectModule(mod.id)}
+          >
+            {mod.title}
+          </button>
+        ))}
+      </div>
+
       <div className="part-switcher" role="group" aria-label="Choisir la partie active">
-        {COURSE_PARTS.map((part) => (
+        {parts.map((part, idx) => (
           <button
             key={part.id}
             type="button"
-            className={part.id === activePartId ? "part-chip active" : "part-chip"}
-            onClick={() => setActivePartId(part.id)}
+            className={part.id === activePart.id ? "part-chip active" : "part-chip"}
+            onClick={() => selectPart(part.id)}
           >
-            Partie {part.id}
+            Partie {idx + 1}
           </button>
         ))}
       </div>
 
       <div className="quick-links">
         <Link className="cta-link" to="/quiz">
-          Aller au Quiz ({answeredCount}/{QUIZ_QUESTIONS.length})
+          Aller au Quiz ({partStats.answeredCount}/{partStats.total})
         </Link>
         <Link className="secondary-link" to="/votes">
           Voter « Revoir »
@@ -63,15 +83,15 @@ export default function SessionPage() {
 
       <div className="session-stats">
         <div className="stat-box">
-          <span className="muted">Score actuel</span>
+          <span className="muted">Score partie</span>
           <strong>
-            {score} / {QUIZ_QUESTIONS.length}
+            {partStats.score} / {partStats.total}
           </strong>
         </div>
         <div className="stat-box">
-          <span className="muted">Questions traitées</span>
+          <span className="muted">Progression globale</span>
           <strong>
-            {answeredCount} / {QUIZ_QUESTIONS.length}
+            {totalAnsweredCount} / {totalQuestionsCount} ({totalScore} pts)
           </strong>
         </div>
         <div className="stat-box">

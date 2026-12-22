@@ -1,7 +1,7 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { QUIZ_QUESTIONS, useCourse } from "../context/CourseContext";
+import { useCourse } from "../context/CourseContext";
 
-const NAV_ITEMS = [
+const TABS = [
   { to: "/", label: "Séance", end: true },
   { to: "/quiz", label: "Quiz" },
   { to: "/votes", label: "Votes" },
@@ -11,14 +11,24 @@ const NAV_ITEMS = [
 ];
 
 export default function CourseLayout() {
-  const { role, setRole, theme, setTheme, progress, score } = useCourse();
+  const {
+    role,
+    setRole,
+    theme,
+    setTheme,
+    score,
+    partStats,
+    progress,
+  } = useCourse();
+
+  const totalPartQuestions = partStats?.total ?? 7;
 
   return (
     <div className="pc-shell" data-theme={theme}>
       <header className="pc-header">
         <div className="pc-header-inner">
           <div className="pc-brand">
-            <div className="pc-mark">PC</div>
+            <span className="pc-mark">PC</span>
             <div>
               <strong>PulseCours</strong>
               <p>Cours interactif en direct</p>
@@ -26,16 +36,16 @@ export default function CourseLayout() {
           </div>
 
           <nav className="pc-tabs" aria-label="Navigation principale">
-            {NAV_ITEMS.map((item) => (
+            {TABS.map((t) => (
               <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
+                key={t.to}
+                to={t.to}
+                end={t.end}
                 className={({ isActive }) =>
                   isActive ? "pc-tab active" : "pc-tab"
                 }
               >
-                {item.label}
+                {t.label}
               </NavLink>
             ))}
           </nav>
@@ -51,7 +61,9 @@ export default function CourseLayout() {
             <button
               type="button"
               className="role-pill"
-              onClick={() => setRole((r) => (r === "student" ? "prof" : "student"))}
+              onClick={() =>
+                setRole((r) => (r === "student" ? "professor" : "student"))
+              }
             >
               {role === "student" ? "Étudiant" : "Prof"}
             </button>
@@ -67,10 +79,9 @@ export default function CourseLayout() {
         <div className="pc-meta-bar">
           <span>Progression : {progress}%</span>
           <span>
-            Score : {score} / {QUIZ_QUESTIONS.length}
+            Score : {score} / {totalPartQuestions}
           </span>
         </div>
-
         <Outlet />
       </main>
     </div>
