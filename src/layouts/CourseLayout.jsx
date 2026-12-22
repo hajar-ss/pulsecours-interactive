@@ -64,7 +64,7 @@ export default function CourseLayout() {
           <div className="pc-brand">
             <span className="pc-mark">PC</span>
             <div>
-              <strong>PulseCours</strong>
+              <strong>CoursFlow</strong>
               <p>Cours interactif en direct</p>
             </div>
           </div>
