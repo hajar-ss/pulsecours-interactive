@@ -1,67 +1,8 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { COURSE_MODULES } from "../data/modules";
 
 const CourseContext = createContext(null);
-
-export const COURSE_PARTS = [
-  { id: 1, title: "Partie 1 : Introduction & Complexité", votes: 2 },
-  { id: 2, title: "Partie 2 : Structures de données", votes: 5 },
-  { id: 3, title: "Partie 3 : Programmation dynamique", votes: 14 },
-];
-
-export const QUIZ_QUESTIONS = [
-  {
-    id: 1,
-    question: "Quelle est la complexité temporelle moyenne d'une recherche dichotomique ?",
-    options: ["O(n)", "O(log n)", "O(n log n)"],
-    answer: 1,
-  },
-  {
-    id: 2,
-    question: "Quel principe distingue la programmation dynamique de diviser pour régner ?",
-    options: [
-      "La mémorisation des sous-problèmes",
-      "L'absence de récursivité",
-      "Le tri préalable obligatoire",
-    ],
-    answer: 0,
-  },
-  {
-    id: 3,
-    question: "Quelle structure de données suit le principe LIFO ?",
-    options: ["Une file (Queue)", "Une pile (Stack)", "Un graphe orienté"],
-    answer: 1,
-  },
-  {
-    id: 4,
-    question: "Dans un arbre binaire de recherche équilibré, quelle est la hauteur moyenne ?",
-    options: ["O(log n)", "O(n)", "O(1)"],
-    answer: 0,
-  },
-  {
-    id: 5,
-    question: "Quel algorithme est le plus adapté pour trouver le plus court chemin sans poids négatifs ?",
-    options: ["DFS", "Dijkstra", "Tri fusion"],
-    answer: 1,
-  },
-  {
-    id: 6,
-    question: "Quel est l'avantage principal d'une table de hachage en moyenne ?",
-    options: [
-      "Accès en O(1)",
-      "Éléments toujours triés",
-      "Aucune collision possible",
-    ],
-    answer: 0,
-  },
-  {
-    id: 7,
-    question: "En SQL, quelle clause filtre les groupes après un GROUP BY ?",
-    options: ["WHERE", "HAVING", "ORDER BY"],
-    answer: 1,
-  },
-];
-
-const STORAGE_KEY = "pulsecours_state_v1";
+const STORAGE_KEY = "pulsecours_state_v2";
 
 export function CourseProvider({ children }) {
   const saved = (() => {
@@ -72,21 +13,81 @@ export function CourseProvider({ children }) {
     }
   })();
 
+  const defaultModule = COURSE_MODULES.find((m) => m.id === "m6") || COURSE_MODULES[0];
+  const defaultPart = defaultModule.parts[0];
+
   const [role, setRole] = useState(saved?.role || "student");
   const [theme, setTheme] = useState(saved?.theme || "light");
-  const [parts, setParts] = useState(saved?.parts || COURSE_PARTS);
-  const [activePartId, setActivePartId] = useState(saved?.activePartId || 3);
-  const [votedPartIds, setVotedPartIds] = useState(saved?.votedPartIds || []);
-  const [quizIndex, setQuizIndex] = useState(saved?.quizIndex || 0);
-  const [selectedOption, setSelectedOption] = useState(null);
-  const [answeredQuestionIds, setAnsweredQuestionIds] = useState(
-    saved?.answeredQuestionIds || []
+  const [activeModuleId, setActiveModuleId] = useState(
+    saved?.activeModuleId || defaultModule.id
   );
-  const [score, setScore] = useState(saved?.score || 0);
-  const [answeredCount, setAnsweredCount] = useState(saved?.answeredCount || 0);
+  const [activePartId, setActivePartId] = useState(
+    saved?.activePartId || defaultPart.id
+  );
+  const [votedPartIds, setVotedPartIds] = useState(saved?.votedPartIds || []);
+  const [extraVotes, setExtraVotes] = useState(saved?.extraVotes || {});
+  const [quizIndex, setQuizIndex] = useState(0);
+  const [selectedOption, setSelectedOption] = useState(null);
+  const [answeredMap, setAnsweredMap] = useState(saved?.answeredMap || {});
   const [quizLive, setQuizLive] = useState(saved?.quizLive ?? true);
   const [errorGuess, setErrorGuess] = useState(saved?.errorGuess || "");
   const [errorSolved, setErrorSolved] = useState(saved?.errorSolved || false);
+
+  const activeModule = useMemo(
+    () => COURSE_MODULES.find((m) => m.id === activeModuleId) || COURSE_MODULES[0],
+    [activeModuleId]
+  );
+
+  const activePart = useMemo(
+    () =>
+      activeModule.parts.find((p) => p.id === activePartId) ||
+      activeModule.parts[0],
+    [activeModule, activePartId]
+  );
+
+  const parts = useMemo(
+    () =>
+      activeModule.parts.map((p) => ({
+        ...p,
+        votes: p.votes + (extraVotes[p.id] || 0),
+      })),
+    [activeModule, extraVotes]
+  );
+
+  const partQuestions = activePart.questions;
+  const safeQuizIndex = Math.min(quizIndex, Math.max(0, partQuestions.length - 1));
+
+  const partStats = useMemo(() => {
+    let score = 0;
+    let answeredCount = 0;
+    for (const q of partQuestions) {
+      const rec = answeredMap[q.id];
+      if (rec) {
+        answeredCount += 1;
+        if (rec.correct) score += 1;
+      }
+    }
+    return { score, answeredCount, total: partQuestions.length };
+  }, [partQuestions, answeredMap]);
+
+  const totalQuestionsCount = useMemo(
+    () =>
+      COURSE_MODULES.reduce(
+        (acc, m) => acc + m.parts.reduce((s, p) => s + p.questions.length, 0),
+        0
+      ),
+    []
+  );
+
+  const totalScore = useMemo(
+    () => Object.values(answeredMap).filter((r) => r?.correct).length,
+    [answeredMap]
+  );
+
+  const totalAnsweredCount = useMemo(
+    () => Object.keys(answeredMap).length,
+    [answeredMap]
+  );
 
   useEffect(() => {
     localStorage.setItem(
@@ -94,13 +95,11 @@ export function CourseProvider({ children }) {
       JSON.stringify({
         role,
         theme,
-        parts,
-        activePartId,
+        activeModuleId: activeModule.id,
+        activePartId: activePart.id,
         votedPartIds,
-        quizIndex,
-        answeredQuestionIds,
-        score,
-        answeredCount,
+        extraVotes,
+        answeredMap,
         quizLive,
         errorGuess,
         errorSolved,
@@ -109,81 +108,83 @@ export function CourseProvider({ children }) {
   }, [
     role,
     theme,
-    parts,
-    activePartId,
+    activeModule.id,
+    activePart.id,
     votedPartIds,
-    quizIndex,
-    answeredQuestionIds,
-    score,
-    answeredCount,
+    extraVotes,
+    answeredMap,
     quizLive,
     errorGuess,
     errorSolved,
   ]);
 
-  const progress = Math.min(
-    100,
-    Math.round((answeredCount / QUIZ_QUESTIONS.length) * 100)
-  );
+  function selectModule(moduleId) {
+    const mod = COURSE_MODULES.find((m) => m.id === moduleId) || COURSE_MODULES[0];
+    setActiveModuleId(mod.id);
+    setActivePartId(mod.parts[0].id);
+    setQuizIndex(0);
+    setSelectedOption(null);
+  }
 
-  const badges = [
-    { label: "Premier vote", unlocked: votedPartIds.length > 0 },
-    { label: "Chasseur d'erreur", unlocked: errorSolved },
-    { label: "Esprit vif", unlocked: score >= 2 },
-  ];
+  function selectPart(partId) {
+    setActivePartId(partId);
+    setQuizIndex(0);
+    setSelectedOption(null);
+  }
 
   function handleVoteReview(partId) {
     if (votedPartIds.includes(partId)) return;
     setVotedPartIds((prev) => [...prev, partId]);
-    setParts((prev) =>
-      prev.map((p) => (p.id === partId ? { ...p, votes: p.votes + 1 } : p))
-    );
+    setExtraVotes((prev) => ({ ...prev, [partId]: (prev[partId] || 0) + 1 }));
   }
 
   function handleAnswer(optionIdx) {
     if (!quizLive) return;
-    const currentQuestion = QUIZ_QUESTIONS[quizIndex];
-    if (!currentQuestion || answeredQuestionIds.includes(currentQuestion.id)) {
-      return;
-    }
+    const q = partQuestions[safeQuizIndex];
+    if (!q || answeredMap[q.id]) return;
 
+    const correct = Number(optionIdx) === Number(q.answer);
     setSelectedOption(optionIdx);
-    setAnsweredQuestionIds((prev) => [...prev, currentQuestion.id]);
-    setAnsweredCount((c) => Math.min(QUIZ_QUESTIONS.length, c + 1));
-
-    if (Number(optionIdx) === Number(currentQuestion.answer)) {
-      setScore((s) => Math.min(QUIZ_QUESTIONS.length, s + 1));
-    }
+    setAnsweredMap((prev) => ({
+      ...prev,
+      [q.id]: { optionIdx, correct },
+    }));
   }
 
   function handlePrevQuestion() {
     setSelectedOption(null);
-    setQuizIndex((prev) =>
-      prev === 0 ? QUIZ_QUESTIONS.length - 1 : prev - 1
-    );
+    setQuizIndex((prev) => (prev === 0 ? partQuestions.length - 1 : prev - 1));
   }
 
   function handleNextQuestion() {
     setSelectedOption(null);
-    setQuizIndex((prev) => (prev + 1) % QUIZ_QUESTIONS.length);
+    setQuizIndex((prev) => (prev + 1) % partQuestions.length);
   }
 
   function handleResetQuiz() {
+    const ids = new Set(partQuestions.map((q) => q.id));
+    setAnsweredMap((prev) => {
+      const next = {};
+      for (const [k, v] of Object.entries(prev)) {
+        if (!ids.has(k)) next[k] = v;
+      }
+      return next;
+    });
     setQuizIndex(0);
     setSelectedOption(null);
-    setAnsweredQuestionIds([]);
-    setScore(0);
-    setAnsweredCount(0);
   }
 
   function handleExportSummary() {
     const payload = {
       project: "PulseCours",
-      activePartId,
-      score,
-      answeredCount,
+      module: activeModule.title,
+      part: activePart.title,
+      partScore: partStats.score,
+      partAnswered: partStats.answeredCount,
+      totalScore,
+      totalAnswered: totalAnsweredCount,
+      totalQuestions: totalQuestionsCount,
       errorSolved,
-      votes: parts.map(({ id, title, votes }) => ({ id, title, votes })),
       exportedAt: new Date().toISOString(),
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
@@ -197,22 +198,39 @@ export function CourseProvider({ children }) {
     URL.revokeObjectURL(url);
   }
 
+  const progress = Math.min(
+    100,
+    Math.round((partStats.answeredCount / Math.max(1, partStats.total)) * 100)
+  );
+
+  const badges = [
+    { label: "Premier vote", unlocked: votedPartIds.length > 0 },
+    { label: "Chasseur d'erreur", unlocked: errorSolved },
+    { label: "Esprit vif", unlocked: totalScore >= 2 },
+  ];
+
   return (
     <CourseContext.Provider
       value={{
+        modules: COURSE_MODULES,
+        activeModule,
+        activePart,
+        parts,
+        partQuestions,
+        partStats,
+        totalQuestionsCount,
+        totalScore,
+        totalAnsweredCount,
         role,
         setRole,
         theme,
         setTheme,
-        parts,
-        activePartId,
-        setActivePartId,
         votedPartIds,
-        quizIndex,
+        quizIndex: safeQuizIndex,
         selectedOption,
-        answeredQuestionIds,
-        score,
-        answeredCount,
+        answeredMap,
+        score: partStats.score,
+        answeredCount: partStats.answeredCount,
         progress,
         badges,
         quizLive,
@@ -221,6 +239,8 @@ export function CourseProvider({ children }) {
         setErrorGuess,
         errorSolved,
         setErrorSolved,
+        selectModule,
+        selectPart,
         handleVoteReview,
         handleAnswer,
         handlePrevQuestion,

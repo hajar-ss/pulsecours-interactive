@@ -1,15 +1,20 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { QUIZ_QUESTIONS, useCourse } from "../context/CourseContext";
+import { useCourse } from "../context/CourseContext";
 
 export default function QuizPage() {
   const {
+    modules,
+    activeModule,
+    activePart,
+    partQuestions,
+    partStats,
     quizIndex,
     selectedOption,
-    answeredQuestionIds,
-    score,
-    answeredCount,
+    answeredMap,
     quizLive,
+    selectModule,
+    selectPart,
     handleAnswer,
     handlePrevQuestion,
     handleNextQuestion,
@@ -17,38 +22,66 @@ export default function QuizPage() {
   } = useCourse();
 
   const [quizFinished, setQuizFinished] = useState(false);
-  const question = QUIZ_QUESTIONS[quizIndex];
-  const isAlreadyAnswered = answeredQuestionIds.includes(question.id);
-  const isLastQuestion = quizIndex === QUIZ_QUESTIONS.length - 1;
-  const percentage = Math.round((score / QUIZ_QUESTIONS.length) * 100);
+  const question = partQuestions[quizIndex];
+  const savedRecord = question ? answeredMap[question.id] : null;
+  const effectiveOption = selectedOption ?? savedRecord?.optionIdx ?? null;
+  const isLastQuestion = quizIndex === partQuestions.length - 1;
+  const percentage = Math.round(
+    (partStats.score / Math.max(1, partStats.total)) * 100
+  );
   const verdict =
-    score === QUIZ_QUESTIONS.length ? "Score parfait !" : "Bon travail !";
+    partStats.score === partStats.total ? "Score parfait !" : "Bon travail !";
 
   function onReset() {
     setQuizFinished(false);
     handleResetQuiz();
   }
 
-  function onNext() {
-    setQuizFinished(false);
-    handleNextQuestion();
-  }
-
-  function onPrev() {
-    setQuizFinished(false);
-    handlePrevQuestion();
-  }
-
   return (
     <section className="card">
       <div className="card-head">
         <div>
-          <h2>Quiz Algorithmique</h2>
+          <h2>
+            {activeModule.title} — {activePart.title}
+          </h2>
           <p className="muted">
-            Question {quizIndex + 1} / {QUIZ_QUESTIONS.length}
+            Question {quizIndex + 1} / {partQuestions.length} · Score partie :{" "}
+            {partStats.score} / {partStats.total}
           </p>
         </div>
         <span className="pill">{quizLive ? "En direct" : "En pause"}</span>
+      </div>
+
+      <div className="part-switcher">
+        {modules.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            className={m.id === activeModule.id ? "part-chip active" : "part-chip"}
+            onClick={() => {
+              setQuizFinished(false);
+              selectModule(m.id);
+            }}
+          >
+            {m.title}
+          </button>
+        ))}
+      </div>
+
+      <div className="part-switcher">
+        {activeModule.parts.map((p, idx) => (
+          <button
+            key={p.id}
+            type="button"
+            className={p.id === activePart.id ? "part-chip active" : "part-chip"}
+            onClick={() => {
+              setQuizFinished(false);
+              selectPart(p.id);
+            }}
+          >
+            Partie {idx + 1}
+          </button>
+        ))}
       </div>
 
       <p className="question">{question.question}</p>
@@ -56,15 +89,15 @@ export default function QuizPage() {
       <div className="options">
         {question.options.map((opt, idx) => {
           let cls = "option-btn";
-          if (selectedOption !== null) {
+          if (effectiveOption !== null) {
             if (idx === question.answer) cls += " correct";
-            else if (idx === selectedOption) cls += " wrong";
+            else if (idx === effectiveOption) cls += " wrong";
           }
           return (
             <button
               key={opt}
               className={cls}
-              disabled={selectedOption !== null || isAlreadyAnswered || !quizLive}
+              disabled={effectiveOption !== null || !quizLive}
               onClick={() => handleAnswer(idx)}
             >
               {opt}
@@ -74,12 +107,24 @@ export default function QuizPage() {
       </div>
 
       <div className="card-footer">
-        <button type="button" onClick={onPrev}>
+        <button
+          type="button"
+          onClick={() => {
+            setQuizFinished(false);
+            handlePrevQuestion();
+          }}
+        >
           Question précédente
         </button>
 
         {!isLastQuestion ? (
-          <button type="button" onClick={onNext}>
+          <button
+            type="button"
+            onClick={() => {
+              setQuizFinished(false);
+              handleNextQuestion();
+            }}
+          >
             Question suivante
           </button>
         ) : (
@@ -89,15 +134,16 @@ export default function QuizPage() {
         )}
 
         <button type="button" onClick={onReset}>
-          Réinitialiser
+          Réinitialiser la partie
         </button>
       </div>
 
       {quizFinished && (
         <div className="quiz-summary">
           <p className="feedback">
-            Quiz terminé — Score : {score} / {QUIZ_QUESTIONS.length} (
-            {percentage}%) · {answeredCount} réponses enregistrées · {verdict}
+            Partie terminée — Score : {partStats.score} / {partStats.total} (
+            {percentage}%) · {partStats.answeredCount} réponses enregistrées ·{" "}
+            {verdict}
           </p>
           <div className="quick-links">
             <Link className="cta-link" to="/votes">
