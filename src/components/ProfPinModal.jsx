@@ -1,17 +1,13 @@
 import { useState } from "react";
 import { getProfPin } from "../utils/profPin";
 
-export default function ProfPinModal({ open, onClose, onSuccess }) {
+export default function ProfPinModal({ onClose, onSuccess }) {
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
-
-  if (!open) return null;
 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (pin.trim() === getProfPin()) {
-      setError("");
-      setPin("");
       onSuccess();
     } else {
       setError("Code PIN incorrect.");
@@ -19,32 +15,36 @@ export default function ProfPinModal({ open, onClose, onSuccess }) {
   };
 
   return (
-    <div className="pin-backdrop" role="dialog" aria-modal="true" aria-label="Accès Professeur">
+    <div
+      className="pin-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Accès Professeur"
+      onKeyDown={(e) => e.key === "Escape" && onClose()}
+    >
       <form className="card pin-modal" onSubmit={handleSubmit}>
         <h3>Accès Console Professeur</h3>
-        <p className="muted">Saisis le code PIN léger pour activer le mode Prof.</p>
+        <p className="muted">Saisis le code PIN pour activer le mode Prof.</p>
         <input
+          className="input"
           type="password"
           inputMode="numeric"
           value={pin}
           onChange={(e) => setPin(e.target.value)}
-          placeholder="Ex: 2026"
+          placeholder="Code PIN"
+          aria-label="Code PIN"
           autoFocus
         />
-        {error && <p className="bughunt-feedback err">{error}</p>}
-        <div className="prof-actions">
-          <button type="submit" className="vote-btn voted">
+        {error && (
+          <p className="notice err" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="actions">
+          <button type="submit" className="btn primary">
             Valider
           </button>
-          <button
-            type="button"
-            className="ghost-btn"
-            onClick={() => {
-              setPin("");
-              setError("");
-              onClose();
-            }}
-          >
+          <button type="button" className="btn" onClick={onClose}>
             Annuler
           </button>
         </div>

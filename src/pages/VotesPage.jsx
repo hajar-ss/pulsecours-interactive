@@ -1,201 +1,94 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useCourse } from "../context/CourseContext";
 
 export default function VotesPage() {
-  const course = useCourse();
   const {
-    modules = [],
+    modules,
     activeModule,
     activePart,
-    reviewVotes = {},
-    userVotes = {},
-    toggleReviewVote,
-    selectModule,
     selectPart,
-  } = course || {};
+    votesFor,
+    hasVoted,
+    toggleVote,
+  } = useCourse();
+  const [scope, setScope] = useState("module");
+  const navigate = useNavigate();
 
-  const [scope, setScope] = useState("module"); // "module" | "all"
-
-  const resolvedModule = useMemo(() => {
-    if (activeModule?.parts?.length) return activeModule;
-    return modules[0] || null;
-  }, [modules, activeModule]);
-
-  const resolvedPart = useMemo(() => {
-    if (activePart?.title) return activePart;
-    const parts = resolvedModule?.parts || [];
-    if (activePart?.id) {
-      return parts.find((p) => p.id === activePart.id) || parts[0] || null;
-    }
-    return parts[0] || null;
-  }, [resolvedModule, activePart]);
-
-  const items = useMemo(() => {
-    const targetModules =
-      scope === "all"
-        ? modules
-        : resolvedModule
-        ? modules.filter((m) => m.id === resolvedModule.id)
-        : modules;
-
-    const list = [];
-    for (const mod of targetModules) {
-      for (const part of mod.parts || []) {
-        const votes =
-          reviewVotes?.[part.id] ??
-          course?.votesByPart?.[part.id] ??
-          part.votes ??
-          0;
-        const voted = Boolean(
-          userVotes?.[part.id] ?? course?.myVotes?.[part.id] ?? false
-        );
-
-        list.push({
-          moduleId: mod.id,
-          moduleTitle: mod.title,
-          partId: part.id,
-          partTitle: part.title,
-          votes,
-          voted,
-        });
-      }
-    }
-
-    return list.sort(
+  const items = (scope === "all" ? modules : [activeModule])
+    .flatMap((module) => module.parts.map((part) => ({ module, part })))
+    .sort(
       (a, b) =>
-        b.votes - a.votes ||
-        a.partTitle.localeCompare(b.partTitle, "fr", { sensitivity: "base" })
+        votesFor(b.part) - votesFor(a.part) ||
+        a.part.title.localeCompare(b.part.title, "fr")
     );
-  }, [modules, resolvedModule, scope, reviewVotes, userVotes, course]);
-
-  const handleToggleVote = (partId) => {
-    if (typeof toggleReviewVote === "function") {
-      toggleReviewVote(partId);
-    } else if (typeof course?.toggleVote === "function") {
-      course.toggleVote(partId);
-    }
-  };
-
-  const handleSelectModule = (moduleId) => {
-    if (typeof selectModule === "function") {
-      selectModule(moduleId);
-    }
-    setScope("module");
-  };
-
-  const handleActivatePart = (moduleId, partId) => {
-    if (typeof selectModule === "function") {
-      selectModule(moduleId);
-    }
-    if (typeof selectPart === "function") {
-      selectPart(partId);
-    }
-  };
+  const max = Math.max(1, ...items.map(({ part }) => votesFor(part)));
 
   return (
-    <section className="card votes-page">
-      <div className="votes-sticky-bar">
-        <div className="votes-header">
-          <div>
-            <h2>Participation &amp; Votes</h2>
-            <p className="muted">
-              Partie active :{" "}
-              <strong>{resolvedPart?.title || "Non définie"}</strong>
-              {resolvedModule?.title ? ` · ${resolvedModule.title}` : ""}
-            </p>
-            <p className="votes-hint">
-              Vote « Revoir la partie » si une notion est floue : le prof voit les
-              parties les plus demandées pour les réexpliquer.
-            </p>
-          </div>
-
-          <div
-            className="votes-filters"
-            role="group"
-            aria-label="Filtrer les votes"
-          >
-            <button
-              type="button"
-              className={scope === "module" ? "part-chip active" : "part-chip"}
-              onClick={() => setScope("module")}
-            >
-              Module actif
-            </button>
-            <button
-              type="button"
-              className={scope === "all" ? "part-chip active" : "part-chip"}
-              onClick={() => setScope("all")}
-            >
-              Tous les modules
-            </button>
-          </div>
+    <section className="card">
+      <div className="page-head">
+        <div>
+          <span className="pill">Participation</span>
+          <h2>Quelles notions revoir ?</h2>
+          <p className="muted">
+            Vote pour une partie floue : le professeur voit les plus demandées.
+          </p>
         </div>
-
-        {modules.length > 0 && (
-          <div
-            className="votes-module-bar"
-            role="group"
-            aria-label="Changer de module"
+        <div className="segmented" role="group" aria-label="Filtrer les votes">
+          <button
+            type="button"
+            aria-pressed={scope === "module"}
+            onClick={() => setScope("module")}
           >
-            {modules.map((mod) => (
-              <button
-                key={mod.id}
-                type="button"
-                className={
-                  mod.id === resolvedModule?.id
-                    ? "part-chip active"
-                    : "part-chip"
-                }
-                onClick={() => handleSelectModule(mod.id)}
-              >
-                {mod.title}
-              </button>
-            ))}
-          </div>
-        )}
+            Module actif
+          </button>
+          <button
+            type="button"
+            aria-pressed={scope === "all"}
+            onClick={() => setScope("all")}
+          >
+            Tous les modules
+          </button>
+        </div>
       </div>
 
-      <ul className="votes-list">
-        {items.map((item) => {
-          const isCurrentPart = item.partId === resolvedPart?.id;
-          const voteWord = item.votes === 1 ? "vote" : "votes";
-
+      <ul className="rows">
+        {items.map(({ module, part }) => {
+          const votes = votesFor(part);
+          const voted = hasVoted(part.id);
           return (
             <li
-              key={`${item.moduleId}-${item.partId}`}
-              className={isCurrentPart ? "vote-row is-active" : "vote-row"}
+              key={part.id}
+              className={part.id === activePart.id ? "row active" : "row"}
             >
-              <div className="vote-row-info">
-                <div className="vote-badges">
-                  <span className="vote-module-badge">{item.moduleTitle}</span>
-                  {isCurrentPart && (
-                    <span className="vote-current-badge">En cours</span>
-                  )}
+              <div className="row-info">
+                <span className="pill">{module.title}</span>
+                <strong>{part.title}</strong>
+                <div className="meter">
+                  <div style={{ width: `${(votes / max) * 100}%` }} />
                 </div>
-                <strong className="vote-title">{item.partTitle}</strong>
-                <span className="vote-count">
-                  {item.votes} {voteWord} « Revoir la partie »
+                <span className="muted small">
+                  {votes} vote{votes > 1 ? "s" : ""}
                 </span>
               </div>
-
-              <div className="vote-row-actions">
-                {!isCurrentPart && typeof selectPart === "function" && (
-                  <button
-                    type="button"
-                    className="ghost-btn"
-                    onClick={() =>
-                      handleActivatePart(item.moduleId, item.partId)
-                    }
-                  >
-                    Activer
-                  </button>
-                )}
+              <div className="actions">
                 <button
                   type="button"
-                  className={item.voted ? "vote-btn voted" : "vote-btn"}
-                  onClick={() => handleToggleVote(item.partId)}
+                  className="btn"
+                  onClick={() => {
+                    selectPart(part.id);
+                    navigate("/quiz");
+                  }}
                 >
-                  {item.voted ? "Voté" : "Revoir la partie"}
+                  Travailler
+                </button>
+                <button
+                  type="button"
+                  className={voted ? "btn selected" : "btn primary"}
+                  aria-pressed={voted}
+                  onClick={() => toggleVote(part.id)}
+                >
+                  {voted ? "✓ Voté" : "Revoir"}
                 </button>
               </div>
             </li>

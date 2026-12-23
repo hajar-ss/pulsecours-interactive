@@ -1,236 +1,218 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { COURSE_MODULES } from "../data/modules";
+import { CHALLENGES } from "../data/challenges";
+import { isProfUnlocked, setProfUnlocked } from "../utils/profPin";
+import { downloadJson } from "../utils/download";
 
 const CourseContext = createContext(null);
 const STORAGE_KEY = "pulsecours_state_v2";
+const BUG_HUNT_KEY = "pulsecours_bughunt_v1";
+const DEFAULT_PART_ID = "m6-p1";
+
+const ALL_PARTS = COURSE_MODULES.flatMap((module) =>
+  module.parts.map((part) => ({ module, part }))
+);
+
+function readStored(key) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) || "null");
+    return value && typeof value === "object" ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeStored(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Stockage indisponible (navigation privée, quota) : on reste en mémoire.
+  }
+}
+
+function preferredTheme() {
+  return window.matchMedia?.("(prefers-color-scheme: dark)").matches
+    ? "dark"
+    : "light";
+}
 
 export function CourseProvider({ children }) {
-  const saved = (() => {
-    try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-    } catch {
-      return null;
-    }
-  })();
+  const [saved] = useState(() => readStored(STORAGE_KEY));
 
-  const defaultModule = COURSE_MODULES.find((m) => m.id === "m6") || COURSE_MODULES[0];
-  const defaultPart = defaultModule.parts[0];
-
-  const [role, setRole] = useState(saved?.role || "student");
-  const [theme, setTheme] = useState(saved?.theme || "light");
-  const [activeModuleId, setActiveModuleId] = useState(
-    saved?.activeModuleId || defaultModule.id
-  );
+  const [theme, setTheme] = useState(() => saved.theme || preferredTheme());
   const [activePartId, setActivePartId] = useState(
-    saved?.activePartId || defaultPart.id
+    saved.activePartId || DEFAULT_PART_ID
   );
-  const [votedPartIds, setVotedPartIds] = useState(saved?.votedPartIds || []);
-  const [extraVotes, setExtraVotes] = useState(saved?.extraVotes || {});
-  const [quizIndex, setQuizIndex] = useState(0);
-  const [selectedOption, setSelectedOption] = useState(null);
-  const [answeredMap, setAnsweredMap] = useState(saved?.answeredMap || {});
-  const [quizLive, setQuizLive] = useState(saved?.quizLive ?? true);
-  const [quizPaused, setQuizPaused] = useState(saved?.quizPaused ?? false);
-  const [errorGuess, setErrorGuess] = useState(saved?.errorGuess || "");
-  const [errorSolved, setErrorSolved] = useState(saved?.errorSolved || false);
-
-  const activeModule = useMemo(
-    () => COURSE_MODULES.find((m) => m.id === activeModuleId) || COURSE_MODULES[0],
-    [activeModuleId]
+  const [votedPartIds, setVotedPartIds] = useState(saved.votedPartIds || []);
+  const [answeredMap, setAnsweredMap] = useState(saved.answeredMap || {});
+  const [quizPaused, setQuizPaused] = useState(
+    Boolean(saved.quizPaused || saved.quizLive === false)
   );
+  const [solvedMap, setSolvedMap] = useState(() => readStored(BUG_HUNT_KEY));
+  const [isProf, setIsProf] = useState(isProfUnlocked);
 
-  const activePart = useMemo(
-    () =>
-      activeModule.parts.find((p) => p.id === activePartId) ||
-      activeModule.parts[0],
-    [activeModule, activePartId]
-  );
-
-  const parts = useMemo(
-    () =>
-      activeModule.parts.map((p) => ({
-        ...p,
-        votes: p.votes + (extraVotes[p.id] || 0),
-      })),
-    [activeModule, extraVotes]
-  );
-
-  const partQuestions = activePart.questions;
-  const safeQuizIndex = Math.min(quizIndex, Math.max(0, partQuestions.length - 1));
-
-  const partStats = useMemo(() => {
-    let score = 0;
-    let answeredCount = 0;
-    for (const q of partQuestions) {
-      const rec = answeredMap[q.id];
-      if (rec) {
-        answeredCount += 1;
-        if (rec.correct) score += 1;
-      }
-    }
-    return { score, answeredCount, total: partQuestions.length };
-  }, [partQuestions, answeredMap]);
-
-  const totalQuestionsCount = useMemo(
-    () =>
-      COURSE_MODULES.reduce(
-        (acc, m) => acc + m.parts.reduce((s, p) => s + p.questions.length, 0),
-        0
-      ),
-    []
-  );
-
-  const totalScore = useMemo(
-    () => Object.values(answeredMap).filter((r) => r?.correct).length,
-    [answeredMap]
-  );
-
-  const totalAnsweredCount = useMemo(
-    () => Object.keys(answeredMap).length,
-    [answeredMap]
-  );
+  const active =
+    ALL_PARTS.find(({ part }) => part.id === activePartId) || ALL_PARTS[0];
+  const activeModule = active.module;
+  const activePart = active.part;
 
   useEffect(() => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        role,
-        theme,
-        activeModuleId: activeModule.id,
-        activePartId: activePart.id,
-        votedPartIds,
-        extraVotes,
-        answeredMap,
-        quizLive,
-        quizPaused,
-        errorGuess,
-        errorSolved,
-      })
-    );
-  }, [
-    role,
-    theme,
-    activeModule.id,
-    activePart.id,
-    votedPartIds,
-    extraVotes,
-    answeredMap,
-    quizLive,
-    quizPaused,
-    errorGuess,
-    errorSolved,
-  ]);
-
-  function selectModule(moduleId) {
-    const mod = COURSE_MODULES.find((m) => m.id === moduleId) || COURSE_MODULES[0];
-    setActiveModuleId(mod.id);
-    setActivePartId(mod.parts[0].id);
-    setQuizIndex(0);
-    setSelectedOption(null);
-  }
-
-  function selectPart(partId) {
-    setActivePartId(partId);
-    setQuizIndex(0);
-    setSelectedOption(null);
-  }
-
-  function handleVoteReview(partId) {
-    if (votedPartIds.includes(partId)) return;
-    setVotedPartIds((prev) => [...prev, partId]);
-    setExtraVotes((prev) => ({ ...prev, [partId]: (prev[partId] || 0) + 1 }));
-  }
-
-  function toggleReviewVote(partId) {
-    if (votedPartIds.includes(partId)) {
-      setVotedPartIds((prev) => prev.filter((id) => id !== partId));
-      setExtraVotes((prev) => ({
-        ...prev,
-        [partId]: Math.max(0, (prev[partId] || 0) - 1),
-      }));
-      return;
-    }
-    handleVoteReview(partId);
-  }
-
-  function toggleQuizPause() {
-    setQuizPaused((prev) => {
-      const next = !prev;
-      setQuizLive(!next);
-      return next;
+    writeStored(STORAGE_KEY, {
+      theme,
+      activePartId,
+      votedPartIds,
+      answeredMap,
+      quizPaused,
     });
-  }
+  }, [theme, activePartId, votedPartIds, answeredMap, quizPaused]);
 
-  function handleAnswer(optionIdx) {
-    if (!quizLive || quizPaused) return;
-    const q = partQuestions[safeQuizIndex];
-    if (!q || answeredMap[q.id]) return;
+  useEffect(() => {
+    writeStored(BUG_HUNT_KEY, solvedMap);
+  }, [solvedMap]);
 
-    const correct = Number(optionIdx) === Number(q.answer);
-    setSelectedOption(optionIdx);
-    setAnsweredMap((prev) => ({
-      ...prev,
-      [q.id]: { optionIdx, correct },
-    }));
-  }
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
 
-  function handlePrevQuestion() {
-    setSelectedOption(null);
-    setQuizIndex((prev) => (prev === 0 ? partQuestions.length - 1 : prev - 1));
-  }
-
-  function handleNextQuestion() {
-    setSelectedOption(null);
-    setQuizIndex((prev) => (prev + 1) % partQuestions.length);
-  }
-
-  function handleResetQuiz() {
-    const ids = new Set(partQuestions.map((q) => q.id));
-    setAnsweredMap((prev) => {
-      const next = {};
-      for (const [k, v] of Object.entries(prev)) {
-        if (!ids.has(k)) next[k] = v;
+  function statsFor(parts) {
+    let total = 0;
+    let answered = 0;
+    let correct = 0;
+    for (const part of parts) {
+      for (const question of part.questions) {
+        total += 1;
+        const record = answeredMap[question.id];
+        if (record) {
+          answered += 1;
+          if (record.correct) correct += 1;
+        }
       }
-      return next;
-    });
-    setQuizIndex(0);
-    setSelectedOption(null);
+    }
+    const percent = total ? Math.round((answered / total) * 100) : 0;
+    return { total, answered, correct, percent };
   }
 
-  function handleExportSummary() {
-    const payload = {
-      project: "PulseCours",
-      module: activeModule.title,
-      part: activePart.title,
-      partScore: partStats.score,
-      partAnswered: partStats.answeredCount,
-      totalScore,
-      totalAnswered: totalAnsweredCount,
-      totalQuestions: totalQuestionsCount,
-      errorSolved,
-      exportedAt: new Date().toISOString(),
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "pulsecours-session.json";
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  const progress = Math.min(
-    100,
-    Math.round((partStats.answeredCount / Math.max(1, partStats.total)) * 100)
-  );
+  const globalStats = statsFor(ALL_PARTS.map(({ part }) => part));
+  const solvedCount = CHALLENGES.filter((c) => solvedMap[c.id]).length;
+  const perfectParts = ALL_PARTS.filter(({ part }) => {
+    const stats = statsFor([part]);
+    return stats.total > 0 && stats.correct === stats.total;
+  }).length;
 
   const badges = [
-    { label: "Premier vote", unlocked: votedPartIds.length > 0 },
-    { label: "Chasseur d'erreur", unlocked: errorSolved },
-    { label: "Esprit vif", unlocked: totalScore >= 2 },
-  ];
+    {
+      id: "first-vote",
+      icon: "🗳️",
+      title: "Premier vote",
+      condition: "Voter pour au moins une partie à revoir.",
+      current: votedPartIds.length,
+      target: 1,
+    },
+    {
+      id: "sharp-mind",
+      icon: "⚡",
+      title: "Esprit vif",
+      condition: "Donner au moins une bonne réponse à un quiz.",
+      current: globalStats.correct,
+      target: 1,
+    },
+    {
+      id: "bug-hunter",
+      icon: "🐛",
+      title: "Chasseur d'erreur",
+      condition: "Résoudre au moins un défi Bug Hunt.",
+      current: solvedCount,
+      target: 1,
+    },
+    {
+      id: "flawless",
+      icon: "🏆",
+      title: "Sans faute",
+      condition: "Réussir toutes les questions d'une partie.",
+      current: perfectParts,
+      target: 1,
+    },
+    {
+      id: "debug-master",
+      icon: "🛠️",
+      title: "Débogueur expert",
+      condition: "Résoudre tous les défis Bug Hunt.",
+      current: solvedCount,
+      target: CHALLENGES.length,
+    },
+  ].map((badge) => ({
+    ...badge,
+    current: Math.min(badge.current, badge.target),
+    unlocked: badge.current >= badge.target,
+  }));
+
+  function answerQuestion(question, optionIdx) {
+    if (quizPaused) return;
+    setAnsweredMap((prev) =>
+      prev[question.id]
+        ? prev
+        : {
+            ...prev,
+            [question.id]: { optionIdx, correct: optionIdx === question.answer },
+          }
+    );
+  }
+
+  function resetPart(part) {
+    setAnsweredMap((prev) => {
+      const next = { ...prev };
+      for (const question of part.questions) delete next[question.id];
+      return next;
+    });
+  }
+
+  function toggleVote(partId) {
+    setVotedPartIds((prev) =>
+      prev.includes(partId)
+        ? prev.filter((id) => id !== partId)
+        : [...prev, partId]
+    );
+  }
+
+  function hasVoted(partId) {
+    return votedPartIds.includes(partId);
+  }
+
+  // part.votes est une valeur de démonstration ; le vote local s'y ajoute.
+  function votesFor(part) {
+    return part.votes + (hasVoted(part.id) ? 1 : 0);
+  }
+
+  function solveChallenge(id) {
+    setSolvedMap((prev) => ({ ...prev, [id]: true }));
+  }
+
+  function resetChallenges() {
+    setSolvedMap({});
+  }
+
+  function unlockProf() {
+    setProfUnlocked(true);
+    setIsProf(true);
+  }
+
+  function lockProf() {
+    setProfUnlocked(false);
+    setIsProf(false);
+  }
+
+  function exportSummary() {
+    downloadJson("coursflow-bilan.json", {
+      project: "CoursFlow",
+      exportedAt: new Date().toISOString(),
+      module: activeModule.title,
+      part: activePart.title,
+      activePartStats: statsFor([activePart]),
+      global: globalStats,
+      bugHuntSolved: solvedCount,
+      badges: badges.filter((b) => b.unlocked).map((b) => b.title),
+    });
+  }
 
   return (
     <CourseContext.Provider
@@ -238,49 +220,28 @@ export function CourseProvider({ children }) {
         modules: COURSE_MODULES,
         activeModule,
         activePart,
-        parts,
-        partQuestions,
-        partStats,
-        totalQuestionsCount,
-        totalScore,
-        totalAnsweredCount,
-        role,
-        setRole,
+        selectPart: setActivePartId,
+        statsFor,
+        globalStats,
+        answeredMap,
+        answerQuestion,
+        resetPart,
         theme,
         setTheme,
-        votedPartIds,
-        quizIndex: safeQuizIndex,
-        selectedOption,
-        answeredMap,
-        score: partStats.score,
-        answeredCount: partStats.answeredCount,
-        progress,
-        badges,
-        quizLive,
-        setQuizLive,
         quizPaused,
         setQuizPaused,
-        toggleQuizPause,
-        toggleReviewVote,
-        reviewVotes: Object.fromEntries(
-          COURSE_MODULES.flatMap((m) =>
-            m.parts.map((p) => [p.id, p.votes + (extraVotes[p.id] || 0)])
-          )
-        ),
-        userVotes: Object.fromEntries(votedPartIds.map((id) => [id, true])),
-        myVotes: Object.fromEntries(votedPartIds.map((id) => [id, true])),
-        errorGuess,
-        setErrorGuess,
-        errorSolved,
-        setErrorSolved,
-        selectModule,
-        selectPart,
-        handleVoteReview,
-        handleAnswer,
-        handlePrevQuestion,
-        handleNextQuestion,
-        handleResetQuiz,
-        handleExportSummary,
+        hasVoted,
+        toggleVote,
+        votesFor,
+        solvedMap,
+        solvedCount,
+        solveChallenge,
+        resetChallenges,
+        badges,
+        isProf,
+        unlockProf,
+        lockProf,
+        exportSummary,
       }}
     >
       {children}

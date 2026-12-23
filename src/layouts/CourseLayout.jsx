@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { useState } from "react";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useCourse } from "../context/CourseContext";
+import CourseSidebar from "../components/CourseSidebar";
 import ProfPinModal from "../components/ProfPinModal";
-import { isProfUnlocked, setProfUnlocked } from "../utils/profPin";
 
 const TABS = [
-  { to: "/", label: "Séance", icon: "⌂", end: true },
+  { to: "/", label: "Accueil", icon: "⌂", end: true },
   { to: "/quiz", label: "Quiz", icon: "✓" },
   { to: "/votes", label: "Votes", icon: "↗" },
   { to: "/bug-hunt", label: "Bug Hunt", icon: "⌁" },
@@ -13,118 +13,95 @@ const TABS = [
   { to: "/prof", label: "Prof", icon: "◎" },
 ];
 
+const SIDEBAR_PATHS = ["/", "/quiz", "/votes"];
+
 export default function CourseLayout() {
-  const {
-    role,
-    setRole,
-    theme,
-    setTheme,
-    score,
-    partStats,
-    progress,
-  } = useCourse();
-
-  const [profUnlocked, setProfUnlockedState] = useState(() => isProfUnlocked());
+  const { theme, setTheme, globalStats, isProf, unlockProf, lockProf } =
+    useCourse();
   const [pinModalOpen, setPinModalOpen] = useState(false);
-
-  useEffect(() => {
-    if (role === "professor" && !profUnlocked) {
-      setRole("student");
-    }
-  }, [role, profUnlocked, setRole]);
-
-  const totalPartQuestions = partStats?.total ?? 7;
-
-  const handleRoleToggle = () => {
-    if (role === "student") {
-      if (profUnlocked) {
-        setRole("professor");
-      } else {
-        setPinModalOpen(true);
-      }
-      return;
-    }
-
-    setProfUnlocked(false);
-    setProfUnlockedState(false);
-    setRole("student");
-  };
-
-  const handlePinSuccess = () => {
-    setProfUnlocked(true);
-    setProfUnlockedState(true);
-    setPinModalOpen(false);
-    setRole("professor");
-  };
+  const { pathname } = useLocation();
+  const withSidebar = SIDEBAR_PATHS.includes(pathname);
 
   return (
-    <div className="pc-shell" data-theme={theme}>
-      <header className="pc-header">
-        <div className="pc-header-inner">
-          <div className="pc-brand">
-            <span className="pc-mark cf-logo-3d">
-  <span className="cf-glyph">CF</span>
-</span>
+    <div className="shell">
+      <header className="header">
+        <div className="header-inner">
+          <div className="brand">
+            <span className="cf-logo-3d">CF</span>
             <div>
               <strong>CoursFlow</strong>
               <p>Cours interactif en direct</p>
             </div>
           </div>
 
-          <nav className="pc-tabs" aria-label="Navigation principale">
-            {TABS.map((t) => (
+          <nav className="tabs" aria-label="Navigation principale">
+            {TABS.map((tab) => (
               <NavLink
-                key={t.to}
-                to={t.to}
-                end={t.end}
-                className={({ isActive }) =>
-                  isActive ? "pc-tab active" : "pc-tab"
-                }
+                key={tab.to}
+                to={tab.to}
+                end={tab.end}
+                className={({ isActive }) => (isActive ? "tab active" : "tab")}
               >
-                <span className="pc-tab-icon" aria-hidden="true">{t.icon}</span>
-                {t.label}
+                <span className="tab-icon" aria-hidden="true">
+                  {tab.icon}
+                </span>
+                {tab.label}
               </NavLink>
             ))}
           </nav>
 
-          <div className="pc-controls">
+          <div className="controls">
             <button
               type="button"
-              className="ghost-btn"
-              onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
+              className="btn icon"
+              aria-label={
+                theme === "light"
+                  ? "Activer le thème sombre"
+                  : "Activer le thème clair"
+              }
+              onClick={() => setTheme(theme === "light" ? "dark" : "light")}
             >
-              {theme === "light" ? "Sombre" : "Clair"}
+              {theme === "light" ? "☾" : "☀"}
             </button>
             <button
               type="button"
-              className="role-pill"
-              onClick={handleRoleToggle}
+              className="btn role"
+              title={isProf ? "Quitter le mode Prof" : "Passer en mode Prof"}
+              onClick={() => (isProf ? lockProf() : setPinModalOpen(true))}
             >
-              {role === "student" ? "Étudiant" : "Prof"}
+              {isProf ? "Prof" : "Étudiant"}
             </button>
           </div>
         </div>
 
-        <div className="pc-progress-strip">
-          <div className="pc-progress-bar" style={{ width: `${progress}%` }} />
+        <div
+          className="header-progress"
+          role="progressbar"
+          aria-label="Progression globale"
+          aria-valuenow={globalStats.percent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
+          <div style={{ width: `${globalStats.percent}%` }} />
         </div>
       </header>
 
-      <main className="pc-main">
-        <div className="pc-meta-bar">
-          <span>Progression : {progress}%</span>
-          <span>
-            Score : {score} / {totalPartQuestions}
-          </span>
+      <main className={withSidebar ? "main with-sidebar" : "main"}>
+        {withSidebar && <CourseSidebar />}
+        <div className="content">
+          <Outlet context={{ openPinModal: () => setPinModalOpen(true) }} />
         </div>
-        <Outlet />
       </main>
 
-      <ProfPinModal
-        open={pinModalOpen}
-        onClose={() => setPinModalOpen(false)}
-        onSuccess={handlePinSuccess}
-      />
+      {pinModalOpen && (
+        <ProfPinModal
+          onClose={() => setPinModalOpen(false)}
+          onSuccess={() => {
+            unlockProf();
+            setPinModalOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }
