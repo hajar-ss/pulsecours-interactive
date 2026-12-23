@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { CourseProvider } from "./context/CourseContext";
 import CourseLayout from "./layouts/CourseLayout";
 import SessionPage from "./pages/SessionPage";
@@ -21,6 +21,7 @@ export default function App() {
             <Route path="bug-hunt" element={<BugHuntPage />} />
             <Route path="badges" element={<BadgesPage />} />
             <Route path="prof" element={<ProfPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
       </BrowserRouter>

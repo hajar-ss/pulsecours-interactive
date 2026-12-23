@@ -1,218 +1,161 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
+import { useOutletContext } from "react-router-dom";
 import { useCourse } from "../context/CourseContext";
-
-const BUG_HUNT_STORAGE_KEY = "pulsecours_bughunt_v1";
-
-function readBugHuntStats() {
-  try {
-    const raw = localStorage.getItem(BUG_HUNT_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : {};
-    if (!parsed || typeof parsed !== "object") return { solved: 0, total: 4 };
-    const solved = Object.values(parsed).filter(Boolean).length;
-    return { solved, total: 4 };
-  } catch {
-    return { solved: 0, total: 4 };
-  }
-}
+import { CHALLENGES } from "../data/challenges";
+import { downloadJson } from "../utils/download";
 
 export default function ProfPage() {
-  const course = useCourse();
   const {
-    modules = [],
-    activeModule,
+    modules,
     activePart,
-    reviewVotes = {},
-    quizPaused: contextQuizPaused,
-    toggleQuizPause,
-    selectModule,
     selectPart,
-  } = course || {};
+    globalStats,
+    solvedCount,
+    votesFor,
+    quizPaused,
+    setQuizPaused,
+    isProf,
+  } = useCourse();
+  const { openPinModal } = useOutletContext();
+  const [status, setStatus] = useState("");
 
-  const [localPaused, setLocalPaused] = useState(false);
-  const [exportStatus, setExportStatus] = useState("");
-
-  const isPaused =
-    typeof contextQuizPaused === "boolean" ? contextQuizPaused : localPaused;
-
-  const bugHuntStats = useMemo(() => readBugHuntStats(), []);
-
-  const rankedParts = useMemo(() => {
-    const allModules = Array.isArray(modules) ? modules : [];
-    const list = [];
-
-    for (const mod of allModules) {
-      for (const part of mod.parts || []) {
-        const votes = Number(
-          reviewVotes?.[part.id] ??
-            course?.votesByPart?.[part.id] ??
-            part.votes ??
-            0
-        );
-        list.push({
-          moduleId: mod.id,
-          moduleTitle: mod.title,
-          partId: part.id,
-          partTitle: part.title,
-          votes,
-        });
-      }
-    }
-
-    return list.sort(
-      (a, b) =>
-        b.votes - a.votes ||
-        a.partTitle.localeCompare(b.partTitle, "fr", { sensitivity: "base" })
+  if (!isProf) {
+    return (
+      <section className="card locked">
+        <span className="badge-icon" aria-hidden="true">
+          🔒
+        </span>
+        <h2>Espace réservé au professeur</h2>
+        <p className="muted">
+          Saisis le code PIN pour piloter le quiz et voir les demandes de
+          révision.
+        </p>
+        <button type="button" className="btn primary" onClick={openPinModal}>
+          Entrer le code PIN
+        </button>
+      </section>
     );
-  }, [modules, reviewVotes, course]);
+  }
 
-  const totalVotes = useMemo(
-    () => rankedParts.reduce((acc, item) => acc + item.votes, 0),
-    [rankedParts]
-  );
+  const ranked = modules
+    .flatMap((module) =>
+      module.parts.map((part) => ({
+        moduleTitle: module.title,
+        partId: part.id,
+        partTitle: part.title,
+        votes: votesFor(part),
+      }))
+    )
+    .sort(
+      (a, b) => b.votes - a.votes || a.partTitle.localeCompare(b.partTitle, "fr")
+    );
+  const totalVotes = ranked.reduce((sum, item) => sum + item.votes, 0);
+  const successRate = globalStats.answered
+    ? `${Math.round((globalStats.correct / globalStats.answered) * 100)}%`
+    : "—";
 
-  const handleTogglePause = () => {
-    if (typeof toggleQuizPause === "function") {
-      toggleQuizPause();
-    } else if (typeof course?.setQuizPaused === "function") {
-      course.setQuizPaused(!isPaused);
-    } else {
-      setLocalPaused((prev) => !prev);
-    }
-  };
-
-  const handleExportJson = () => {
-    const payload = {
+  function handleExport() {
+    downloadJson("coursflow-rapport-prof.json", {
       exportedAt: new Date().toISOString(),
-      activeModule: activeModule?.title || null,
-      activePart: activePart?.title || null,
-      quizPaused: isPaused,
+      activePart: activePart.title,
+      quizPaused,
       totalVotes,
-      bugHunt: bugHuntStats,
-      partsByVotes: rankedParts,
-    };
-
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
-      type: "application/json",
+      quiz: globalStats,
+      bugHunt: { solved: solvedCount, total: CHALLENGES.length },
+      partsByVotes: ranked,
     });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "pulsecours-rapport-prof.json";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-
-    setExportStatus("Rapport JSON téléchargé.");
-  };
-
-  const handleFocusPart = (moduleId, partId) => {
-    if (typeof selectModule === "function") selectModule(moduleId);
-    if (typeof selectPart === "function") selectPart(partId);
-  };
+    setStatus("Rapport JSON téléchargé.");
+  }
 
   return (
-    <section className="card prof-page">
-      <div className="prof-header">
-        <div>
-          <span className="pill">Pilotage live</span>
-          <h2>Console Professeur</h2>
-          <p className="muted">
-            Module actif : <strong>{activeModule?.title || "—"}</strong>
-            {activePart?.title ? ` · Partie : ${activePart.title}` : ""}
+    <>
+      <section className="card">
+        <div className="page-head">
+          <div>
+            <span className="pill">Pilotage live</span>
+            <h2>Console Professeur</h2>
+            <p className="muted">
+              Partie projetée : <strong>{activePart.title}</strong>
+            </p>
+          </div>
+          <div className="actions">
+            <button
+              type="button"
+              className={quizPaused ? "btn selected" : "btn primary"}
+              onClick={() => setQuizPaused(!quizPaused)}
+            >
+              {quizPaused ? "▶ Reprendre le quiz" : "⏸ Mettre en pause"}
+            </button>
+            <button type="button" className="btn" onClick={handleExport}>
+              Exporter le rapport
+            </button>
+          </div>
+        </div>
+
+        {status && (
+          <p className="notice ok" role="status">
+            {status}
           </p>
-        </div>
+        )}
+        <p className="muted small">
+          Version de démonstration sans serveur : les chiffres viennent de ce
+          navigateur, plus des votes d'exemple.
+        </p>
+      </section>
 
-        <div className="prof-actions">
-          <button
-            type="button"
-            className={isPaused ? "vote-btn voted" : "vote-btn"}
-            onClick={handleTogglePause}
-          >
-            {isPaused ? "Reprendre le Quiz" : "Mettre le Quiz en pause"}
-          </button>
-          <button
-            type="button"
-            className="ghost-btn"
-            onClick={handleExportJson}
-          >
-            Exporter JSON (Rapport)
-          </button>
+      <div className="stats">
+        <div className="card stat">
+          <span className="muted">État du quiz</span>
+          <strong>{quizPaused ? "En pause" : "Actif"}</strong>
         </div>
-      </div>
-
-      <div className="prof-kpis">
-        <div className="prof-kpi">
-          <span className="muted">État du Quiz</span>
-          <strong>{isPaused ? "En pause" : "Actif"}</strong>
+        <div className="card stat">
+          <span className="muted">Votes de révision</span>
+          <strong>{totalVotes}</strong>
         </div>
-        <div className="prof-kpi">
-          <span className="muted">Total votes révision</span>
-          <strong>
-            {totalVotes} {totalVotes === 1 ? "vote" : "votes"}
-          </strong>
+        <div className="card stat">
+          <span className="muted">Taux de réussite</span>
+          <strong>{successRate}</strong>
         </div>
-        <div className="prof-kpi">
+        <div className="card stat">
           <span className="muted">Bug Hunt résolus</span>
           <strong>
-            {bugHuntStats.solved} / {bugHuntStats.total}
+            {solvedCount}
+            <small> / {CHALLENGES.length}</small>
           </strong>
         </div>
       </div>
 
-      {exportStatus && (
-        <p className="bughunt-feedback ok" role="status">
-          {exportStatus}
-        </p>
-      )}
-
-      <div className="prof-section">
-        <h3>Priorités de révision (par votes)</h3>
-        <ul className="votes-list">
-          {rankedParts.map((item, idx) => {
-            const isCurrent = item.partId === activePart?.id;
-            const voteWord = item.votes === 1 ? "vote" : "votes";
-
-            return (
-              <li
-                key={`${item.moduleId}-${item.partId}`}
-                className={isCurrent ? "vote-row is-active" : "vote-row"}
-              >
-                <div className="vote-row-info">
-                  <div className="vote-badges">
-                    <span className="vote-module-badge">#{idx + 1}</span>
-                    <span className="vote-module-badge">
-                      {item.moduleTitle}
-                    </span>
-                    {isCurrent && (
-                      <span className="vote-current-badge">En cours</span>
-                    )}
-                  </div>
-                  <strong className="vote-title">{item.partTitle}</strong>
-                  <span className="vote-count">
-                    {item.votes} {voteWord}
-                  </span>
-                </div>
-
-                {(typeof selectModule === "function" ||
-                  typeof selectPart === "function") && (
-                  <div className="vote-row-actions">
-                    <button
-                      type="button"
-                      className="ghost-btn"
-                      onClick={() =>
-                        handleFocusPart(item.moduleId, item.partId)
-                      }
-                    >
-                      Projeter
-                    </button>
-                  </div>
-                )}
-              </li>
-            );
-          })}
+      <section className="card">
+        <h3>Priorités de révision</h3>
+        <ul className="rows">
+          {ranked.map((item, i) => (
+            <li
+              key={item.partId}
+              className={item.partId === activePart.id ? "row active" : "row"}
+            >
+              <div className="row-info">
+                <span className="pill">
+                  #{i + 1} · {item.moduleTitle}
+                </span>
+                <strong>{item.partTitle}</strong>
+                <span className="muted small">
+                  {item.votes} vote{item.votes > 1 ? "s" : ""}
+                </span>
+              </div>
+              <div className="actions">
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={item.partId === activePart.id}
+                  onClick={() => selectPart(item.partId)}
+                >
+                  {item.partId === activePart.id ? "Projetée" : "Projeter"}
+                </button>
+              </div>
+            </li>
+          ))}
         </ul>
-      </div>
-    </section>
+      </section>
+    </>
   );
 }
